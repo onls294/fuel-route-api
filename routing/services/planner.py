@@ -39,12 +39,14 @@ def reset_station_grid():
 
 
 def _cache_key(start, finish):
-    raw = f'{start.lat:.5f},{start.lon:.5f}|{finish.lat:.5f},{finish.lon:.5f}|{settings.CORRIDOR_MILES}'
+    raw = '|'.join(str(x) for x in (
+        f'{start.lat:.5f},{start.lon:.5f}', f'{finish.lat:.5f},{finish.lon:.5f}', settings.CORRIDOR_MILES,
+        settings.VEHICLE_MAX_RANGE_MILES, settings.VEHICLE_MPG, settings.PRICE_TOLERANCE_PER_GALLON))
     return 'route:' + hashlib.sha1(raw.encode()).hexdigest()
 
 
 def _thin(coords, max_points):
-    step = max(1, len(coords) // max_points)
+    step = max(1, -(-len(coords) // max_points))  # ceil, so we never exceed max_points + 1
     out = coords[::step]
     if out[-1] != coords[-1]:
         out.append(coords[-1])
@@ -66,10 +68,13 @@ def plan_route(start_query, finish_query):
     response = dict(result)
     response['start'] = {**result['start'], 'query': start.query}
     response['finish'] = {**result['finish'], 'query': finish.query}
+    timings = response.pop('_timings_ms')
     response['meta'] = {
         'routing_api_calls': 0 if cache_hit else 1,
         'cache_hit': cache_hit,
         'elapsed_ms': round((time.perf_counter() - t0) * 1000, 1),
+        'routing_api_ms': 0.0 if cache_hit else timings['routing_api'],
+        'compute_ms': 0.0 if cache_hit else timings['compute'],
     }
     return response
 
@@ -77,19 +82,17 @@ def plan_route(start_query, finish_query):
 def _compute(start, finish):
     max_range, mpg, corridor = settings.VEHICLE_MAX_RANGE_MILES, settings.VEHICLE_MPG, settings.CORRIDOR_MILES
 
+    tolerance = settings.PRICE_TOLERANCE_PER_GALLON
+    t0 = time.perf_counter()
     route = osrm.fetch_route((start.lat, start.lon), (finish.lat, finish.lon))
+    t1 = time.perf_counter()
     samples = sample_polyline(route.coordinates)
     total = samples[-1][2] if samples else 0.0  # our own mileage, consistent with the mile markers
     candidates = stations_along(samples, station_grid(), corridor)
 
-    # Value the starting tank at the station closest to the start (fallback: route average).
-    if candidates:
-        start_price = candidates[0].station.price
-    else:
-        start_price = 0.0
-
-    stops = [Stop(c.mile, c.station.price, c) for c in candidates]
-    plan = plan_fuel(stops, total, max_range, mpg, start_price)
+    start_price = _starting_tank_price(candidates)
+    stops = [Stop(c.mile, c.station.price, c, c.off_route_miles) for c in candidates]
+    plan = plan_fuel(stops, total, max_range, mpg, start_price, tolerance)
 
     fuel_stops = []
     for p in plan.purchases:
@@ -136,14 +139,30 @@ def _compute(start, finish):
             'tank_gallons': max_range / mpg,
             'starts_with_full_tank': True,
             'corridor_miles': corridor,
+            'price_tolerance_per_gallon': tolerance,
+            'detours_counted': True,
             'starting_tank_price_per_gallon': round(start_price, 3),
         },
         'fuel_stops': fuel_stops,
         'totals': {
-            'fuel_cost_usd': round(plan.cost, 2),
+            # Money spent at the pumps on this trip (the vehicle left with a full tank).
+            'total_fuel_cost_usd': round(plan.cost, 2),
             'gallons_purchased': round(plan.gallons_purchased, 2),
-            'gallons_consumed': round(total / mpg, 2),
-            'trip_fuel_cost_usd': round(plan.trip_cost, 2),
+            'miles_driven_incl_detours': round(plan.miles_driven, 1),
+            'gallons_burned': round(plan.miles_driven / mpg, 2),
+            # Value of all fuel burned, starting tank included (FIFO), for comparison.
+            'fuel_burned_value_usd': round(plan.trip_cost, 2),
         },
         'geojson': {'type': 'FeatureCollection', 'features': features},
+        '_timings_ms': {'routing_api': round((t1 - t0) * 1000, 1),
+                        'compute': round((time.perf_counter() - t1) * 1000, 1)},
     }
+
+
+def _starting_tank_price(candidates):
+    """Price used to value the starting tank: the station nearest the start along the route
+    (within the first 25 mi), otherwise the national average of the dataset."""
+    near_start = [c for c in candidates if c.mile <= 25]
+    if near_start:
+        return min(near_start, key=lambda c: c.mile + c.off_route_miles).station.price
+    return station_grid().average_price

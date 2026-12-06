@@ -8,13 +8,13 @@ from dataclasses import dataclass
 
 from routing.models import Place
 
+from .geo import haversine_miles
 from .normalize import US_STATES, basic
 
 _LATLON = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$')
 _CITY_STATE = re.compile(r'^\s*(.+?)\s*,\s*([A-Za-z]{2})\s*$')
 
-# Rough bounding boxes: contiguous US, Alaska, Hawaii.
-_US_BOXES = ((24.3, 49.5, -125.0, -66.8), (51.0, 71.6, -180.0, -129.9), (18.8, 22.4, -160.6, -154.7))
+NEAREST_PLACE_MAX_MILES = 25  # a coordinate counts as "in the USA" if a US town is this close
 
 
 class GeocodingError(Exception):
@@ -31,8 +31,14 @@ class Location:
     lon: float
 
 
-def in_usa(lat, lon):
-    return any(a <= lat <= b and c <= lon <= d for a, b, c, d in _US_BOXES)
+def nearest_place(lat, lon, max_miles=NEAREST_PLACE_MAX_MILES):
+    """Closest Census place within `max_miles`, or None (bounding-box prefilter, then haversine)."""
+    box = max_miles / 35  # degrees; covers max_miles of longitude up to ~50°N
+    nearby = Place.objects.filter(lat__range=(lat - box, lat + box), lon__range=(lon - box, lon + box))
+    best = min(nearby, key=lambda p: haversine_miles(lat, lon, p.lat, p.lon), default=None)
+    if best and haversine_miles(lat, lon, best.lat, best.lon) <= max_miles:
+        return best
+    return None
 
 
 def geocode(query: str) -> Location:
@@ -40,9 +46,10 @@ def geocode(query: str) -> Location:
     m = _LATLON.match(query)
     if m:
         lat, lon = float(m.group(1)), float(m.group(2))
-        if not in_usa(lat, lon):
-            raise GeocodingError(f'"{query}" is outside the USA.')
-        return Location(query, f'{lat:.5f},{lon:.5f}', lat, lon)
+        place = nearest_place(lat, lon)
+        if place is None:
+            raise GeocodingError(f'"{query}" is not in the USA (no US town within {NEAREST_PLACE_MAX_MILES} mi).')
+        return Location(query, f'near {place.name}, {place.state}', lat, lon)
 
     m = _CITY_STATE.match(query)
     if not m:

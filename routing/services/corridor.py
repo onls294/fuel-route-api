@@ -38,9 +38,12 @@ class StationGrid:
     def __init__(self, stations):
         self.cells = {}
         self.size = 0
+        total_price = 0.0
         for s in stations:
             self.cells.setdefault(self._cell(s.lat, s.lon), []).append(s)
             self.size += 1
+            total_price += s.price
+        self.average_price = total_price / self.size if self.size else 0.0
 
     @staticmethod
     def _cell(lat, lon):

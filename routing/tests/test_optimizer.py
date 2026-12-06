@@ -113,3 +113,36 @@ class GreedyIsOptimal(SimpleTestCase):
             self.assertAlmostEqual(got, expected, places=9, msg=f'{stops=} {total=}')
             checked += 1
         self.assertGreater(checked, 100)
+
+
+class DetoursAndTolerance(SimpleTestCase):
+    def test_detour_is_paid_on_the_way_in_and_out(self):
+        # Station at mile 400, 10 mi off route: 410 mi to reach it, 10 back + 300 to finish.
+        p = plan_fuel([Stop(400, 3.0, None, 10)], 700, R, MPG, 3.0)
+        # arrive with 90 mi, need 310 -> buy 220 mi = 22 gal
+        self.assertAlmostEqual(p.gallons_purchased, 22.0)
+        self.assertAlmostEqual(p.miles_driven, 720.0)
+
+    def test_station_out_of_reach_because_of_detour(self):
+        # 495 on the route but 10 mi off: 505 > 500, unreachable.
+        with self.assertRaises(RangeGapError):
+            plan_fuel([Stop(495, 3.0, None, 10)], 800, R, MPG, 3.0)
+
+    def test_tolerance_skips_penny_savings(self):
+        stops = [Stop(450, 3.00), Stop(470, 2.98), Stop(900, 3.00)]
+        exact = plan_fuel(stops, 1300, R, MPG, 3.0, tolerance=0)
+        loose = plan_fuel(stops, 1300, R, MPG, 3.0, tolerance=0.05)
+        self.assertLess(len(loose.purchases), len(exact.purchases) + 1)
+        self.assertNotIn(450, [x.stop.mile for x in loose.purchases])  # 2 cents isn't worth a stop
+
+    def test_tolerance_cost_bound_on_random_routes(self):
+        rnd = random.Random(11)
+        for _ in range(300):
+            total = rnd.randint(600, 3000)
+            stops = [Stop(rnd.uniform(1, total - 1), rnd.uniform(2.7, 4.0)) for _ in range(rnd.randint(5, 60))]
+            try:
+                exact = plan_fuel(stops, total, R, MPG, 3.0, 0)
+            except RangeGapError:
+                continue
+            loose = plan_fuel(stops, total, R, MPG, 3.0, 0.05)
+            self.assertLessEqual(loose.cost, exact.cost + 0.05 * loose.gallons_purchased + 1e-6)

@@ -15,8 +15,9 @@ def haversine_miles(lat1, lon1, lat2, lon2):
 def sample_polyline(coords, spacing_miles=1.0):
     """Walk a [lon, lat] polyline and keep a vertex roughly every `spacing_miles`.
 
+    Long straight segments (OSRM leaves rural interstates with vertices miles apart) are
+    interpolated, so no stretch of road is more than ~`spacing_miles` from a sample.
     Returns [(lat, lon, mile_marker)], always including the first and last vertex.
-    Mile markers come from the full-resolution geometry, so they stay exact.
     """
     if not coords:
         return []
@@ -26,8 +27,17 @@ def sample_polyline(coords, spacing_miles=1.0):
     prev_lat, prev_lon = lat0, lon0
     for lon, lat in coords[1:]:
         step = haversine_miles(prev_lat, prev_lon, lat, lon)
+        if step > spacing_miles:
+            pieces = int(step // spacing_miles)
+            for k in range(1, pieces + 1):
+                f = k * spacing_miles / step
+                if f < 1:
+                    samples.append((prev_lat + f * (lat - prev_lat), prev_lon + f * (lon - prev_lon),
+                                    travelled + f * step))
+            since_last = step - pieces * spacing_miles
+        else:
+            since_last += step
         travelled += step
-        since_last += step
         if since_last >= spacing_miles:
             samples.append((lat, lon, travelled))
             since_last = 0.0

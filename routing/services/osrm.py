@@ -5,7 +5,6 @@ from dataclasses import dataclass
 import requests
 from django.conf import settings
 
-METERS_PER_MILE = 1609.344
 _session = requests.Session()  # keep-alive between requests
 _session.headers['User-Agent'] = 'spotter-fuel-route-api/1.0'
 
@@ -24,7 +23,6 @@ class NoRouteFound(Exception):
 
 @dataclass(frozen=True)
 class Route:
-    distance_miles: float
     duration_hours: float
     coordinates: list  # [[lon, lat], ...] full-resolution GeoJSON geometry
 
@@ -54,7 +52,6 @@ def fetch_route(start, finish):
 
     route = body['routes'][0]
     return Route(
-        distance_miles=route['distance'] / METERS_PER_MILE,
         duration_hours=route['duration'] / 3600,
         coordinates=route['geometry']['coordinates'],
     )
