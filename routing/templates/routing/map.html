@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel route map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #panel { position: absolute; top: 10px; right: 10px; z-index: 1000; background: #fff; padding: 10px 14px;
+             border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.25); max-width: 320px; font-size: 14px; }
+    #panel h1 { font-size: 15px; margin: 0 0 6px; }
+    .err { color: #b00020; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel"><h1>Loading route…</h1></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  // Same query string as the API call, so the map reuses the API's cached result.
+  const map = L.map('map').setView([39.5, -98.35], 4);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  const panel = document.getElementById('panel');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  fetch('/api/v1/route/' + window.location.search)
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        panel.innerHTML = '<h1 class="err">' + esc(data.error.code) + '</h1>' + esc(data.error.message);
+        return;
+      }
+      const layer = L.geoJSON(data.geojson, {
+        style: { color: '#1565c0', weight: 4 },
+        pointToLayer: (f, latlng) => {
+          const p = f.properties;
+          if (p.kind === 'fuel_stop') {
+            return L.circleMarker(latlng, { radius: 8, color: '#e65100', fillOpacity: .9 }).bindPopup(
+              `<b>${p.order}. ${esc(p.name)}</b><br>${esc(p.city)}, ${esc(p.state)} · mile ${p.mile_marker}` +
+              `<br>$${p.price_per_gallon}/gal · ${p.gallons} gal · $${p.cost_usd}`);
+          }
+          return L.marker(latlng).bindPopup(`<b>${p.kind}</b>: ${esc(p.name)}`);
+        }
+      }).addTo(map);
+      map.fitBounds(layer.getBounds(), { padding: [30, 30] });
+      const t = data.totals;
+      panel.innerHTML = `<h1>${esc(data.start.name)} → ${esc(data.finish.name)}</h1>` +
+        `${data.route.distance_miles} mi · ${data.fuel_stops.length} fuel stops<br>` +
+        `<b>Total fuel cost: $${t.total_fuel_cost_usd}</b> (${t.gallons_purchased} gal bought)<br>` +
+        `<small>Starts with a full tank · ${data.meta.routing_api_calls} routing call(s) · ${data.meta.elapsed_ms} ms</small>`;
+    })
+    .catch(e => { panel.innerHTML = '<h1 class="err">Error</h1>' + esc(e); });
+</script>
+</body>
+</html>
