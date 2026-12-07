@@ -161,4 +161,4 @@ VEHICLE_MAX_RANGE_MILES = 500.0
 VEHICLE_MPG = 10.0
 CORRIDOR_MILES = float(os.environ.get('CORRIDOR_MILES', 10))
 # Skip stops that save less than this per gallon (see routing/services/optimizer.py).
-PRICE_TOLERANCE_PER_GALLON = float(os.environ.get('PRICE_TOLERANCE_PER_GALLON', 0.05))
+PRICE_TOLERANCE_PER_GALLON = float(os.environ.get('PRICE_TOLERANCE_PER_GALLON', 0.10))

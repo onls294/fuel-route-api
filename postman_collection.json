@@ -1,0 +1,402 @@
+{
+  "info": {
+    "_postman_id": "93f2f4ef-3d81-4483-999d-8c4abece1eca",
+    "name": "Fuel Route API",
+    "description": "Route + cheapest fuel stops + total fuel cost. Run `python manage.py runserver` first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. New York -> Los Angeles (first call: 1 routing call)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Coast to coast: several fuel stops.",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/route/?start=New York, NY&finish=Los Angeles, CA",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "New York, NY"
+            },
+            {
+              "key": "finish",
+              "value": "Los Angeles, CA"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('at most one routing API call', () => pm.expect(b.meta.routing_api_calls).to.be.at.most(1));",
+              "pm.test('total = sum of stop costs', () => pm.expect(b.totals.total_fuel_cost_usd).to.be.closeTo(b.fuel_stops.reduce((s, x) => s + x.cost_usd, 0), 0.05));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Same route again (cache: 0 routing calls)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Served from cache in milliseconds.",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/route/?start=New York, NY&finish=Los Angeles, CA",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "New York, NY"
+            },
+            {
+              "key": "finish",
+              "value": "Los Angeles, CA"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('at most one routing API call', () => pm.expect(b.meta.routing_api_calls).to.be.at.most(1));",
+              "pm.test('total = sum of stop costs', () => pm.expect(b.totals.total_fuel_cost_usd).to.be.closeTo(b.fuel_stops.reduce((s, x) => s + x.cost_usd, 0), 0.05));",
+              "pm.test('served from cache', () => pm.expect(b.meta.cache_hit).to.be.true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Chicago -> Houston",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/route/?start=Chicago, IL&finish=Houston, TX",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Chicago, IL"
+            },
+            {
+              "key": "finish",
+              "value": "Houston, TX"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('at most one routing API call', () => pm.expect(b.meta.routing_api_calls).to.be.at.most(1));",
+              "pm.test('total = sum of stop costs', () => pm.expect(b.totals.total_fuel_cost_usd).to.be.closeTo(b.fuel_stops.reduce((s, x) => s + x.cost_usd, 0), 0.05));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Coordinates input (Denver -> Salt Lake City)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "lat,lon also accepted.",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/route/?start=39.7392,-104.9903&finish=40.7608,-111.8910",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "39.7392,-104.9903"
+            },
+            {
+              "key": "finish",
+              "value": "40.7608,-111.8910"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('at most one routing API call', () => pm.expect(b.meta.routing_api_calls).to.be.at.most(1));",
+              "pm.test('total = sum of stop costs', () => pm.expect(b.totals.total_fuel_cost_usd).to.be.closeTo(b.fuel_stops.reduce((s, x) => s + x.cost_usd, 0), 0.05));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Short trip, no stop needed (Chicago -> St. Louis)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Under 500 mi with a full tank: $0 at the pump; fuel_burned_value_usd shows the real cost.",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/route/?start=Chicago, IL&finish=St. Louis, MO",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Chicago, IL"
+            },
+            {
+              "key": "finish",
+              "value": "St. Louis, MO"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('at most one routing API call', () => pm.expect(b.meta.routing_api_calls).to.be.at.most(1));",
+              "pm.test('total = sum of stop costs', () => pm.expect(b.totals.total_fuel_cost_usd).to.be.closeTo(b.fuel_stops.reduce((s, x) => s + x.cost_usd, 0), 0.05));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "item": [
+        {
+          "name": "400 - outside the USA",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/route/?start=Toronto, ON&finish=Chicago, IL",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "route",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "start",
+                  "value": "Toronto, ON"
+                },
+                {
+                  "key": "finish",
+                  "value": "Chicago, IL"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 invalid_location', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error.code).to.eql('invalid_location'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - missing parameter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/route/?start=Chicago, IL",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "route",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "start",
+                  "value": "Chicago, IL"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 invalid_request', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error.code).to.eql('invalid_request'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - unknown city",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/route/?start=Atlantis, KS&finish=Chicago, IL",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "route",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "start",
+                  "value": "Atlantis, KS"
+                },
+                {
+                  "key": "finish",
+                  "value": "Chicago, IL"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 location_not_found', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('location_not_found'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - no drivable route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/route/?start=Honolulu, HI&finish=Hilo, HI",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "route",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "start",
+                  "value": "Honolulu, HI"
+                },
+                {
+                  "key": "finish",
+                  "value": "Hilo, HI"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 no_route', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().error.code).to.eql('no_route'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
