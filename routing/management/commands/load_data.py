@@ -26,7 +26,7 @@ GAZETTEER_FILES = {
     'place': '2024_Gaz_place_national.zip',
     'cousub': '2024_Gaz_cousubs_national.zip',
 }
-FUEL_CSV = 'fuel-prices-for-be-assessment.csv'
+FUEL_CSV = 'fuel-prices.csv'
 
 
 def read_gazetteer(path: Path, source: str):
@@ -37,7 +37,7 @@ def read_gazetteer(path: Path, source: str):
     for row in reader:
         rec = dict(zip(header, (c.strip() for c in row)))
         if rec['USPS'] not in US_STATES:
-            continue  # Puerto Rico and territories: the assessment is about the USA proper
+            continue  # Puerto Rico and territories: this project covers the USA proper
         keys = name_keys(rec['NAME'])
         aliases = {k[:-5] for k in keys if k.endswith(' city')} - keys
         for key in keys | aliases:

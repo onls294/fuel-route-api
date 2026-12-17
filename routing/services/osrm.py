@@ -6,7 +6,7 @@ import requests
 from django.conf import settings
 
 _session = requests.Session()  # keep-alive between requests
-_session.headers['User-Agent'] = 'spotter-fuel-route-api/1.0'
+_session.headers['User-Agent'] = 'fuel-route-api/1.0'
 
 
 class RoutingError(Exception):

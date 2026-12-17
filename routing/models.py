@@ -24,7 +24,7 @@ class Place(models.Model):
 
 
 class FuelStation(models.Model):
-    """A truck stop from the assessment CSV, located at its city's Census point."""
+    """A truck stop from the fuel-price CSV, located at its city's Census point."""
 
     class Match(models.TextChoices):
         EXACT = 'exact', 'Exact name match'

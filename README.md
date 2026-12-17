@@ -1,7 +1,13 @@
 # Fuel Route API
 
+[![tests](https://github.com/onls294/fuel-route-api/actions/workflows/tests.yml/badge.svg)](https://github.com/onls294/fuel-route-api/actions/workflows/tests.yml)
+
 A Django API that takes a start and a finish inside the USA and returns the driving route, the
 **cheapest places to refuel** along it (500-mile range, 10 mpg) and the **total fuel cost**, plus a map.
+
+**New York → Los Angeles is planned in about 2 s, with 1 call to the routing API and 9 fuel stops that cost $724.26:
+$85.35 (10.5%) less than a driver who ignores prices and simply fills up at the farthest station in range.**
+([how this was measured](#savings-vs-a-price-blind-driver))
 
 - **One call to the routing API per route** (OSRM), and none for repeated routes, which are served from a cache.
 - **No geocoding API at all.** Fuel stations and cities are located offline from the US Census Gazetteer.
@@ -115,8 +121,7 @@ An abridged response (New York → Los Angeles, served from cache):
 }
 ```
 
-- `totals.total_fuel_cost_usd` is **the money spent on fuel during the trip**, the figure the assignment asks for. It is
-  the sum of `fuel_stops[].cost_usd`.
+- `totals.total_fuel_cost_usd` is **the money spent on fuel during the trip**. It is the sum of `fuel_stops[].cost_usd`.
 - `totals.fuel_burned_value_usd` also counts the fuel burned from the starting tank (valued at the station nearest
   the start). Short trips cost $0 at the pump, so this number shows the real cost.
 - `geojson` can be pasted into <https://geojson.io>. `map_url` opens the same result on a Leaflet map.
@@ -171,7 +176,7 @@ Two practical refinements:
 
 ### Data
 
-- **Fuel prices:** the provided CSV. It has 8,151 rows but only 6,738 unique OPIS truck stops, because many stops appear several
+- **Fuel prices:** `data/fuel-prices.csv`, a snapshot of OPIS truck-stop prices. It has 8,151 rows but only 6,738 unique OPIS truck stops, because many stops appear several
   times with different prices; those prices are **averaged**. 112 Canadian stops are dropped.
 - **Locations:** the CSV has no coordinates, so each station is placed at its city's point in the
   [2024 US Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
@@ -180,19 +185,39 @@ Two practical refinements:
 
 ## Measured performance
 
-Measured on 6 Dec 2026 against the public OSRM server, on a dev laptop with `runserver`. "Server" is `meta.elapsed_ms`.
+Measured on 17 Dec 2026 against the public OSRM server, on a dev laptop with a freshly started `runserver`, one request
+per route in this order, then the same request again. Times are `meta.elapsed_ms` (`routing_api_ms` + `compute_ms`).
 
 | Route | Miles | Stops | Fuel cost | First request (OSRM + compute) | Cached |
 |---|---|---|---|---|---|
-| New York, NY → Los Angeles, CA | 2,806 | 9 | $724.26 | 2,377 ms (2,112 + 248*) | 6 ms |
-| Seattle, WA → Miami, FL | 3,301 | 10 | $866.04 | 622 ms (459 + 151) | 6 ms |
-| Chicago, IL → Houston, TX | 1,084 | 2 | $173.21 | 279 ms (222 + 45) | 7 ms |
-| Denver, CO → Salt Lake City, UT | 523 | 1 | $7.38 | 236 ms (211 + 17) | 24 ms |
-| Chicago, IL → St. Louis, MO | 294 | 0 | $0.00 | 222 ms (198 + 17) | 17 ms |
+| New York, NY → Los Angeles, CA | 2,806 | 9 | $724.26 | 2,076 ms (1,881 + 186*) | 5 ms |
+| Seattle, WA → Miami, FL | 3,324 | 11 | $859.18 | 750 ms (598 + 142) | 5 ms |
+| Chicago, IL → Houston, TX | 1,084 | 2 | $173.21 | 426 ms (379 + 41) | 6 ms |
+| Denver, CO → Salt Lake City, UT | 523 | 1 | $7.38 | 399 ms (374 + 17) | 6 ms |
+| Chicago, IL → St. Louis, MO | 294 | 0 | $0.00 | 393 ms (371 + 17) | 7 ms |
 
 \* The first request after startup also builds the in-memory station index.
 
-Most of the time goes to the public OSRM server. The application's own work takes about 15-250 ms.
+Most of the time goes to the public OSRM server. The application's own work takes about 15-190 ms. The route OSRM returns
+can change over time (Seattle → Miami was 3,301 mi and 10 stops on 6 Dec), so figures can drift slightly.
+
+## Savings vs. a price-blind driver
+
+`python manage.py benchmark` plans each route twice on the same stations, range and detour rules (one OSRM call per route):
+the optimized plan, and a **price-blind driver** that drives to the farthest station it can reach, fills up, and at the last
+stop buys just enough to finish. Both start with a full tank, so the pump costs compare directly.
+
+| Route | Optimized: stops / cost | Price-blind: stops / cost | Saved |
+|---|---|---|---|
+| New York, NY → Los Angeles, CA | 9 / $724.26 | 6 / $809.61 | **$85.35 (10.5%)** |
+| Seattle, WA → Miami, FL | 11 / $859.18 | 6 / $908.69 | $49.50 (5.4%) |
+| Chicago, IL → Houston, TX | 2 / $173.21 | 2 / $175.94 | $2.73 (1.6%) |
+| Denver, CO → Salt Lake City, UT | 1 / $7.38 | 1 / $11.38 | $4.00 (35.2%) |
+| Chicago, IL → St. Louis, MO | 0 / $0.00 | 0 / $0.00 | — (no stop needed) |
+
+Measured on 17 Dec 2026, same laptop and OSRM server. The savings grow with the number of stops: on short routes
+there is little to choose, so the percentage on Denver → Salt Lake City is large but only $4. The optimized plan makes
+more stops because it buys less where fuel is dear.
 
 ## Assumptions and known limits
 
@@ -206,6 +231,18 @@ Most of the time goes to the public OSRM server. The application's own work take
 - The cache is per process (`LocMemCache`). With several workers, use Redis or Memcached through Django's `CACHES`.
 - The public OSRM demo server has no SLA. Point `OSRM_BASE_URL` at your own OSRM instance in production.
 
+## Deploy (Render, free plan)
+
+A single web service, no database server: SQLite is built during the build step and shipped with the service.
+
+| Setting | Value |
+|---|---|
+| Build command | `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate && python manage.py load_data` |
+| Start command | `gunicorn config.wsgi --workers 1` (one worker, so the in-process cache is shared) |
+| Environment | `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY` (generated), `DJANGO_ALLOWED_HOSTS=<your-service>.onrender.com` |
+
+Static files (the DRF browsable API) are served by WhiteNoise. `/` redirects to an example map.
+
 ## Configuration (environment variables)
 
 | Variable | Default |
@@ -218,5 +255,7 @@ Most of the time goes to the public OSRM server. The application's own work take
 | `CORRIDOR_MILES` | `10` |
 | `PRICE_TOLERANCE_PER_GALLON` | `0.10` |
 | `ROUTE_CACHE_SECONDS` | `86400` |
+
+Started as a take-home exercise for a backend role; now maintained as a personal project.
 
 Stack: Django 6.1.4, Django REST Framework 3.18.3, requests, SQLite. Map: Leaflet + OpenStreetMap tiles.
