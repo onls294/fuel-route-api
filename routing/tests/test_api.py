@@ -98,3 +98,8 @@ class RouteApiTests(TestCase):
     def test_map_page_renders(self):
         r = self.client.get('/map/', {'start': 'Alpha, KS', 'finish': 'Omega, OH'})
         self.assertContains(r, 'leaflet.js')
+
+    def test_root_redirects_to_an_example_map(self):
+        r = self.client.get('/')
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r['Location'].startswith('/map/?start='))
