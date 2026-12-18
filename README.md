@@ -9,6 +9,12 @@ A Django API that takes a start and a finish inside the USA and returns the driv
 $85.35 (10.5%) less than a driver who ignores prices and simply fills up at the farthest station in range.**
 ([how this was measured](#savings-vs-a-price-blind-driver))
 
+**Live demo:** <https://fuel-route-api-98xf.onrender.com> (free instance: after 15 minutes idle, the first request takes about a
+minute to wake it up). Try the API:
+[New York → Los Angeles](https://fuel-route-api-98xf.onrender.com/api/v1/route/?start=New%20York,%20NY&finish=Los%20Angeles,%20CA).
+
+![Map of the New York → Los Angeles plan: the route, 9 fuel stops and a stop's popup with price, gallons and cost](docs/map-new-york-los-angeles.jpg)
+
 - **One call to the routing API per route** (OSRM), and none for repeated routes, which are served from a cache.
 - **No geocoding API at all.** Fuel stations and cities are located offline from the US Census Gazetteer.
 - Fuel stops come from a greedy algorithm that is optimal for this problem; the tests check it against an exact brute-force solution.
@@ -134,6 +140,17 @@ Errors come back as `{"error": {"code", "message"}}`:
 | 404 | `location_not_found` | the city is not in the Census Gazetteer |
 | 422 | `no_route` / `unreachable` | no drivable route (e.g. Hawaii), or a stretch longer than 500 mi with no station |
 | 502 / 504 | `routing_unavailable` | OSRM failed or timed out (10 s) |
+
+## Design decisions
+
+- **A greedy plan, proven against an exact one.** With a fixed route, a bounded tank and linear prices, "never buy fuel that a
+  cheaper station ahead could supply" is optimal. Rather than trust the argument, the tests compare it with an exact
+  dynamic-programming solution on 300 random routes ([details](#the-fuel-algorithm)).
+- **No geocoding API.** The price list has city names but no coordinates. Geocoding 6,700 stations through a free API would
+  be slow, rate-limited and different on every setup, so stations and cities are located offline from the US Census
+  Gazetteer (97.4% of US stations). The cost is precision: a station sits at its city's point, not at its exit.
+- **One routing call per route, cached.** The full route geometry comes from a single OSRM request; everything else (the
+  corridor search and the plan) runs in memory, and a repeated route is served from the cache without calling OSRM at all.
 
 ## How it works
 
